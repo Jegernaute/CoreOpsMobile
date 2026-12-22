@@ -6,6 +6,7 @@ import com.example.coreops.data.remote.models.RegisterRequest
 import com.example.coreops.data.remote.models.RegisterResponse
 import com.example.coreops.data.remote.models.TokenRefreshRequest
 import com.example.coreops.data.remote.models.TokenRefreshResponse
+import com.example.coreops.data.remote.models.LogoutRequest
 import retrofit2.Call
 import retrofit2.Response
 import retrofit2.http.Body
@@ -31,4 +32,9 @@ interface AuthApi {
     fun refreshToken(
         @Body request: TokenRefreshRequest
     ): Call<TokenRefreshResponse>
+
+    @POST("api/users/logout/")
+    suspend fun logout(
+        @Body request: LogoutRequest
+    ): Response<Unit>
 }

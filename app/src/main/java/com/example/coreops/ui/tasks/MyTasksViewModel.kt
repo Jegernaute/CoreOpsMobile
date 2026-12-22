@@ -1,6 +1,5 @@
 package com.example.coreops.ui.tasks
 
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.coreops.data.remote.models.ProjectDto
@@ -18,6 +17,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import com.example.coreops.data.remote.models.ProjectMemberDto
+import com.example.coreops.domain.CursorParser
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -90,7 +90,8 @@ class MyTasksViewModel @Inject constructor(
 
         viewModelScope.launch {
             syncManager.serverFetchRequests.collect {
-                fetchMyTasks()
+                // Виконує фонове оновлення без скидання екрану в стан завантаження
+                fetchMyTasks(isSilent = true)
             }
         }
     }
@@ -182,9 +183,28 @@ class MyTasksViewModel @Inject constructor(
                 dueDateBefore = currentFilters.dueDateBefore,
                 dueDate = currentFilters.dueDate,
                 cursor = null
-            ).collectResult()
+            ).collectResult(isSilent = isSilent)
         }
     }
+
+    // помічник з урахуванням PaginatedResponse
+    private fun Result<com.example.coreops.data.remote.models.PaginatedResponse<TaskDto>>.collectResult(
+        isSilent: Boolean = false
+    ) {
+        this.onSuccess { paginatedResponse ->
+            nextCursor = CursorParser.extractCursor(paginatedResponse.next)
+            _state.value = MyTasksState.Success(
+                tasks = paginatedResponse.results,
+                hasMore = nextCursor != null
+            )
+        }.onFailure { error ->
+            // Не перекриває поточний список екраном помилки під час фонового оновлення
+            if (!isSilent) {
+                _state.value = MyTasksState.Error(error.message ?: "Невідома помилка при завантаженні задач")
+            }
+        }
+    }
+
 
     fun loadMoreTasks() {
         if (isLoadingMore || nextCursor == null) return
@@ -211,7 +231,7 @@ class MyTasksViewModel @Inject constructor(
                 cursor = nextCursor
             ).onSuccess { paginatedResponse ->
                 val accumulatedTasks = currentState.tasks + paginatedResponse.results
-                nextCursor = extractCursor(paginatedResponse.next)
+                nextCursor = CursorParser.extractCursor(paginatedResponse.next)
 
                 _state.value = MyTasksState.Success(
                     tasks = accumulatedTasks,
@@ -221,29 +241,6 @@ class MyTasksViewModel @Inject constructor(
             }.onFailure {
                 isLoadingMore = false
             }
-        }
-    }
-
-    // помічник з урахуванням PaginatedResponse
-    private fun Result<com.example.coreops.data.remote.models.PaginatedResponse<TaskDto>>.collectResult() {
-        this.onSuccess { paginatedResponse ->
-            nextCursor = extractCursor(paginatedResponse.next)
-            _state.value = MyTasksState.Success(
-                tasks = paginatedResponse.results,
-                hasMore = nextCursor != null
-            )
-        }.onFailure { error ->
-            _state.value = MyTasksState.Error(error.message ?: "Невідома помилка при завантаженні задач")
-        }
-    }
-
-    // Функція яка дістає чистий токен курсора з повного URL-рядка next
-    private fun extractCursor(url: String?): String? {
-        if (url == null) return null
-        return try {
-            Uri.parse(url).getQueryParameter("cursor")
-        } catch (e: Exception) {
-            null
         }
     }
 

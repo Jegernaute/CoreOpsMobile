@@ -1,9 +1,9 @@
 package com.example.coreops.ui.notifications
 
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.coreops.data.remote.models.NotificationDto
+import com.example.coreops.domain.CursorParser
 import com.example.coreops.domain.TaskSyncManager
 import com.example.coreops.domain.repository.NotificationRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -51,7 +51,7 @@ class NotificationsViewModel @Inject constructor(
             nextCursor = null
 
             repository.getNotifications(cursor = null).onSuccess { paginatedResponse ->
-                nextCursor = extractCursor(paginatedResponse.next)
+                nextCursor = CursorParser.extractCursor(paginatedResponse.next)
                 _state.value = NotificationState.Success(
                     notifications = paginatedResponse.results,
                     hasMore = nextCursor != null
@@ -73,7 +73,7 @@ class NotificationsViewModel @Inject constructor(
         viewModelScope.launch {
             repository.getNotifications(cursor = nextCursor).onSuccess { paginatedResponse ->
                 val accumulatedNotifications = currentState.notifications + paginatedResponse.results
-                nextCursor = extractCursor(paginatedResponse.next)
+                nextCursor = CursorParser.extractCursor(paginatedResponse.next)
 
                 _state.value = NotificationState.Success(
                     notifications = accumulatedNotifications,
@@ -83,16 +83,6 @@ class NotificationsViewModel @Inject constructor(
             }.onFailure {
                 isLoadingMore = false
             }
-        }
-    }
-
-    // Допоміжна функція для вирізання токена курсора з рядка URL
-    private fun extractCursor(url: String?): String? {
-        if (url == null) return null
-        return try {
-            Uri.parse(url).getQueryParameter("cursor")
-        } catch (e: Exception) {
-            null
         }
     }
 

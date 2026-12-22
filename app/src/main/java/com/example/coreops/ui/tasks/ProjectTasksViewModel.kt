@@ -1,6 +1,5 @@
 package com.example.coreops.ui.tasks
 
-import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -17,6 +16,7 @@ import javax.inject.Inject
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import com.example.coreops.data.remote.models.ProjectMemberDto
+import com.example.coreops.domain.CursorParser
 
 data class ProjectTaskFilters(
     val priority: String? = null,
@@ -115,7 +115,7 @@ class ProjectTasksViewModel @Inject constructor(
                 dueDate = currentFilters.dueDate,
                 cursor = null
             ).onSuccess { paginatedResponse ->
-                nextCursor = extractCursor(paginatedResponse.next)
+                nextCursor = CursorParser.extractCursor(paginatedResponse.next)
                 _state.value = ProjectTasksState.Success(
                     tasks = paginatedResponse.results,
                     projectName = cachedProjectName,
@@ -152,7 +152,7 @@ class ProjectTasksViewModel @Inject constructor(
                 cursor = nextCursor
             ).onSuccess { paginatedResponse ->
                 val accumulatedTasks = currentState.tasks + paginatedResponse.results
-                nextCursor = extractCursor(paginatedResponse.next)
+                nextCursor = CursorParser.extractCursor(paginatedResponse.next)
 
                 _state.value = currentState.copy(
                     tasks = accumulatedTasks,
@@ -268,12 +268,4 @@ class ProjectTasksViewModel @Inject constructor(
         }
     }
 
-    private fun extractCursor(url: String?): String? {
-        if (url == null) return null
-        return try {
-            Uri.parse(url).getQueryParameter("cursor")
-        } catch (e: Exception) {
-            null
-        }
-    }
 }

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.coreops.data.local.AuthPreferences
 import com.example.coreops.data.remote.api.AuthApi
 import com.example.coreops.data.remote.models.LoginRequest
+import com.example.coreops.data.remote.models.LogoutRequest
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -170,19 +171,40 @@ class AuthViewModel @Inject constructor(
     }
 
     /**
-     * Виконує вихід з акаунту: очищає локальні токени та скидає стан.
+     * Виконує вихід з акаунту: відправляє refresh токен у Blacklist на сервері (HTTP 205),
+     * після чого гарантовано очищає локальні дані та скидає стан UI.
      */
     fun logout() {
         viewModelScope.launch {
-            // 1. Очищає токени та збережені паролі в DataStore (фізична пам'ять)
+            // 1. Отримує поточний refresh токен
+            val currentRefreshToken = authPreferences.getRefreshToken()
+
+            // 2. Відправляє на сервер для Blacklisting
+            if (!currentRefreshToken.isNullOrBlank()) {
+                try {
+                    val response = api.logout(LogoutRequest(currentRefreshToken))
+
+                    if (response.code() == 205) {
+                        println("Token successfully blacklisted (HTTP 205)")
+                    } else {
+                        println("Logout returned unexpected code: ${response.code()}")
+                    }
+                } catch (e: Exception) {
+                    // Якщо статус 400 (токен вже недійсний) або немає інтернету,
+                    // просто ігнорує помилку, щоб не блокувати користувача в додатку.
+                    println("Server or network error during logout: ${e.message}")
+                }
+            }
+
+            // 3. Очищає локальне фізичне сховище
             authPreferences.clearTokens()
 
-            // 2. Очищає оперативну пам'ять ViewModel (щоб UI відразу оновився)
+            // 4. Скидає стейти у пам'яті
             _email.value = ""
             _password.value = ""
             _rememberMe.value = false
 
-            // 3. Скидає стан авторизації до початкового
+            // 5. Повертає стан авторизації на початковий
             _authState.value = AuthState.Idle
         }
     }

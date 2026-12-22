@@ -1,9 +1,9 @@
 package com.example.coreops.ui.projects
 
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.coreops.data.remote.models.ProjectDto
+import com.example.coreops.domain.CursorParser
 import com.example.coreops.domain.TaskSyncManager
 import com.example.coreops.domain.repository.ProjectRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -138,7 +138,7 @@ class ProjectsViewModel @Inject constructor(
 
             result.fold(
                 onSuccess = { paginatedResponse ->
-                    nextCursor = extractCursor(paginatedResponse.next)
+                    nextCursor = CursorParser.extractCursor(paginatedResponse.next)
 
                     // Оновлює дані. Якщо це було тихе оновлення, UI просто
                     // миттєво "перемалює" нові відсотки та цифри без стрибків
@@ -186,7 +186,7 @@ class ProjectsViewModel @Inject constructor(
             ).fold(
                 onSuccess = { paginatedResponse ->
                     val accumulatedProjects = currentState.projects + paginatedResponse.results
-                    nextCursor = extractCursor(paginatedResponse.next)
+                    nextCursor = CursorParser.extractCursor(paginatedResponse.next)
 
                     _state.value = ProjectsState.Success(
                         projects = accumulatedProjects,
@@ -201,12 +201,4 @@ class ProjectsViewModel @Inject constructor(
         }
     }
 
-    private fun extractCursor(url: String?): String? {
-        if (url == null) return null
-        return try {
-            Uri.parse(url).getQueryParameter("cursor")
-        } catch (e: Exception) {
-            null
-        }
-    }
 }

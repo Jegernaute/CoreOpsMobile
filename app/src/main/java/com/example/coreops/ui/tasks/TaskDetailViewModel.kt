@@ -1,6 +1,5 @@
 package com.example.coreops.ui.tasks
 
-import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -15,6 +14,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 sealed class TaskDetailState {
     object Loading : TaskDetailState()
@@ -48,24 +49,31 @@ class TaskDetailViewModel @Inject constructor(
         viewModelScope.launch {
             _state.value = TaskDetailState.Loading
 
-            // Завантажує все паралельно
-            val taskResult = repository.getTaskById(id)
-            val commentsResult = repository.getTaskComments(id)
-            val historyResult = repository.getTaskHistory(id)
+            // Завантажує задачу, коментарі та історію паралельно в межах однієї корутини
+            coroutineScope {
+                val taskDeferred = async { repository.getTaskById(id) }
+                val commentsDeferred = async { repository.getTaskComments(id) }
+                val historyDeferred = async { repository.getTaskHistory(id) }
 
-            if (taskResult.isSuccess) {
-                val task = taskResult.getOrThrow()
+                val taskResult = taskDeferred.await()
+                val commentsResult = commentsDeferred.await()
+                val historyResult = historyDeferred.await()
 
-                _state.value = TaskDetailState.Success(
-                    task = task,
-                    comments = commentsResult.getOrNull()?.results ?: emptyList(),
-                    history = historyResult.getOrNull()?.results ?: emptyList()
-                )
-            } else {
-                _state.value = TaskDetailState.Error(taskResult.exceptionOrNull()?.message ?: "Помилка")
+                if (taskResult.isSuccess) {
+                    val task = taskResult.getOrThrow()
+
+                    _state.value = TaskDetailState.Success(
+                        task = task,
+                        comments = commentsResult.getOrNull()?.results ?: emptyList(),
+                        history = historyResult.getOrNull()?.results ?: emptyList()
+                    )
+                } else {
+                    _state.value = TaskDetailState.Error(taskResult.exceptionOrNull()?.message ?: "Помилка")
+                }
             }
         }
     }
+
 
     fun toggleChecklistItem(checklistId: Int, isCompleted: Boolean) {
         viewModelScope.launch {
